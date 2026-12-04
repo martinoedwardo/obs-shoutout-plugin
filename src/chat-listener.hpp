@@ -5,6 +5,7 @@
 #include <QTimer>
 #include <QString>
 #include <QByteArray>
+#include <QJsonObject>
 
 class TwitchAuth;
 class TwitchApi;
@@ -24,6 +25,8 @@ public:
 
 signals:
 	void shoutoutCommand(const QString &username);
+	// A viewer who is not the broadcaster or a moderator typed !bso
+	void commandIgnored(const QString &chatterLogin);
 	void connected();
 	void disconnected();
 	void subscriptionActive();
@@ -43,6 +46,7 @@ private:
 	void parseFrames();
 	void handleFrame(const QByteArray &payload, int opcode);
 	void handleJsonMessage(const QByteArray &payload);
+	bool isBroadcasterOrModerator(const QJsonObject &event) const;
 	void subscribe(const QString &sessionId);
 	void deleteExistingSubscriptions(const QString &sessionId);
 	void doSubscribe(const QString &sessionId);

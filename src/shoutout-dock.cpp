@@ -80,6 +80,11 @@ ShoutoutDock::ShoutoutDock(QWidget *parent)
 	                 this, &ShoutoutDock::onChatDisconnected);
 	QObject::connect(m_chat, &ChatListener::shoutoutCommand,
 	                 this, &ShoutoutDock::onShoutoutCommand);
+	QObject::connect(m_chat, &ChatListener::commandIgnored,
+	                 this, [this](const QString &chatter) {
+		log(QString("Ignored !bso from %1 -- only you and your "
+		            "moderators can use it").arg(chatter));
+	});
 	QObject::connect(m_chat, &ChatListener::subscriptionActive,
 	                 this, [this]() {
 		log("[ok] Listening for !bso commands in chat");

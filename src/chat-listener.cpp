@@ -335,6 +335,14 @@ void ChatListener::handleJsonMessage(const QByteArray &payload)
 
 		if (text.startsWith("!bso ", Qt::CaseInsensitive) ||
 		    text.compare("!bso", Qt::CaseInsensitive) == 0) {
+			if (!isBroadcasterOrModerator(event)) {
+				plog(LOG_INFO,
+				     "ChatListener: ignored !bso from %s "
+				     "(not the broadcaster or a moderator)",
+				     chatterLogin.toUtf8().constData());
+				emit commandIgnored(chatterLogin);
+				return;
+			}
 			QString arg = text.mid(5).trimmed();
 			if (arg.isEmpty()) return;
 			if (arg.startsWith('@')) arg = arg.mid(1);
@@ -349,6 +357,33 @@ void ChatListener::handleJsonMessage(const QByteArray &payload)
 		plog(LOG_WARNING, "ChatListener: subscription revoked");
 		emit error("EventSub subscription revoked");
 	}
+}
+
+// ---------------------------------------------------------------------------
+// Permission check for !bso
+//
+// Only the broadcaster and their moderators may queue shoutouts.
+//   - Broadcaster: the chatter's user ID equals the channel's user ID. This
+//     uses plain ID fields, so the broadcaster can never be locked out even
+//     if badge data is missing or changes format.
+//   - Moderators: carry a badge whose set_id is "moderator". Twitch's
+//     "lead_moderator" badge is accepted too, in case it is shown instead.
+// ---------------------------------------------------------------------------
+bool ChatListener::isBroadcasterOrModerator(const QJsonObject &event) const
+{
+	const QString chatterId = event["chatter_user_id"].toString();
+	if (!chatterId.isEmpty() &&
+	    chatterId == event["broadcaster_user_id"].toString())
+		return true;
+
+	const QJsonArray badges = event["badges"].toArray();
+	for (const QJsonValue &badge : badges) {
+		const QString setId = badge.toObject()["set_id"].toString();
+		if (setId == "broadcaster" || setId == "moderator" ||
+		    setId == "lead_moderator")
+			return true;
+	}
+	return false;
 }
 
 // ---------------------------------------------------------------------------

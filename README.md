@@ -12,7 +12,8 @@ nothing gets silently dropped.
 
 ## What it does
 
-- **`!bso <username>` in chat** adds that streamer to a queue
+- **`!bso <username>` in chat** adds that streamer to a queue — usable by you
+  and your moderators only
 - Fires the real Twitch **`/chat/shoutouts`** API (the same thing `/shoutout` does)
 - Posts `!bso issued to @username - success` in chat when one goes through
 - **Honours Twitch's cooldowns**: 2 minutes between any two shoutouts, 1 hour
@@ -141,9 +142,12 @@ While live, type in your Twitch chat:
 The name appears in the dock's queue, and the shoutout fires as soon as Twitch
 allows it. `!bso @somestreamer` works too.
 
-**Anyone in your chat can use `!bso`**, not just you and your moderators. If
-viewers misuse it, select a name in the queue and click **Remove Selected**, or
-**Clear All**.
+**Only you and your moderators can use `!bso`.** If anyone else types it,
+nothing is queued and the activity log notes *"Ignored !bso from name"*, so you
+can see who tried. VIPs and subscribers count as regular viewers here.
+
+To take a name back out of the queue, select it and click **Remove Selected**,
+or click **Clear All**.
 
 To stop the plugin listening, click **Disconnect**. That also clears your saved
 login, so you will need to click **Connect Twitch Account** again afterwards.
@@ -192,6 +196,7 @@ The plugin logs everything it does. In OBS go to
 | `Auth failed` / `HTTP 401` | Click **Disconnect**, then **Connect Twitch Account** again |
 | `HTTP 400 ... not streaming live` | Expected — Twitch only allows shoutouts while you are live |
 | Nothing happens on `!bso` | Check the activity log says *Listening for !bso commands in chat*. If not, click **Disconnect** and connect again. Make sure you connected the account you stream on |
+| *"Ignored !bso from name"* in the activity log | That person is not you or one of your moderators. Make them a moderator with `/mod name` if they should be able to use it |
 
 Still stuck? [Open an issue](../../issues) and include the
 `obs-shoutout-manager` lines from your OBS log. Remove anything that looks like a
