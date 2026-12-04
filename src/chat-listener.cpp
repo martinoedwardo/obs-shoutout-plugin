@@ -387,7 +387,7 @@ void ChatListener::deleteExistingSubscriptions(const QString &sessionId)
 				.object()["data"].toArray();
 			plog(LOG_INFO,
 			     "ChatListener: found %d existing subscription(s) to clean up",
-			     subs.size());
+			     (int)subs.size());
 			for (const QJsonValue &sub : subs) {
 				QString subId = sub.toObject()["id"].toString();
 				plog(LOG_INFO,

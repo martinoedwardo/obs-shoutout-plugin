@@ -94,7 +94,7 @@ void TwitchAuth::setCredentials(const QString &clientId,
 	m_clientId     = clientId.trimmed();
 	m_clientSecret = clientSecret.trimmed();
 	plog(LOG_INFO, "Credentials set (client id length %d, secret length %d)",
-	     m_clientId.length(), m_clientSecret.length());
+	     (int)m_clientId.length(), (int)m_clientSecret.length());
 }
 
 // ---------------------------------------------------------------------------
@@ -286,7 +286,6 @@ void TwitchAuth::onCallbackConnection()
 	     firstLine.toUtf8().constData());
 
 	QString responseHtml;
-	bool success = false;
 
 	// Extract query string
 	QRegularExpression rx("GET /callback\\?([^ ]+) HTTP");
@@ -336,7 +335,6 @@ void TwitchAuth::onCallbackConnection()
 					"</body></html>";
 				emit authFailed("State mismatch");
 			} else {
-				success = true;
 				responseHtml =
 					"<html><body style='font-family:sans-serif;"
 					"text-align:center;padding:60px'>"

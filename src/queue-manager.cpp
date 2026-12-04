@@ -9,8 +9,10 @@ QueueManager::QueueManager(TwitchAuth *auth,
 	: QObject(parent)
 	, m_auth(auth)
 	, m_api(api)
-	, m_busy(false)
+	// NOTE: order must match the declaration order in the header,
+	// because C++ initialises members in declaration order.
 	, m_tickTimer(new QTimer(this))
+	, m_busy(false)
 {
 	connect(m_tickTimer, &QTimer::timeout,
 	        this, &QueueManager::onTick);
@@ -39,7 +41,7 @@ bool QueueManager::enqueue(const QString &username)
 
 	m_queue.append(lower);
 	plog(LOG_INFO, "Enqueued: %s (queue size: %d)",
-	     lower.toUtf8().constData(), m_queue.size());
+	     lower.toUtf8().constData(), (int)m_queue.size());
 
 	emit queueChanged(m_queue);
 	return true;
@@ -47,7 +49,8 @@ bool QueueManager::enqueue(const QString &username)
 
 void QueueManager::clearQueue()
 {
-	plog(LOG_INFO, "Queue cleared (%d entries removed)", m_queue.size());
+	plog(LOG_INFO, "Queue cleared (%d entries removed)",
+	     (int)m_queue.size());
 	m_queue.clear();
 	emit queueChanged(m_queue);
 }
@@ -108,7 +111,7 @@ void QueueManager::onTick()
 	if (!m_auth->isAuthenticated()) {
 		plog(LOG_WARNING,
 		     "Tick: queue has %d items but not authenticated",
-		     m_queue.size());
+		     (int)m_queue.size());
 		return;
 	}
 
