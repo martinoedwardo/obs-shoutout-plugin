@@ -1,0 +1,21 @@
+# Windows batch and PowerShell files MUST keep CRLF line endings.
+# A .bat file checked out with LF endings fails with errors like
+# ". was unexpected at this time." on some Windows configurations.
+*.bat    text eol=crlf
+*.ps1    text eol=crlf
+*.def    text eol=crlf
+*.ini    text eol=crlf
+
+# Everything else: normalise to LF in the repo, native on checkout.
+*.cpp    text
+*.hpp    text
+*.h      text
+*.txt    text
+*.md     text
+*.yml    text
+
+# Binary files git must never touch.
+*.dll    binary
+*.lib    binary
+*.zip    binary
+*.png    binary

@@ -1,0 +1,145 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+env:
+  # Build against the OLDEST OBS we support. OBS refuses plugins built
+  # against a NEWER libobs than itself, but happily loads older ones, so
+  # this binary works on OBS 30, 31, 32 and later.
+  OBS_VERSION: 30.0.0
+  # Qt 6 guarantees forward binary compatibility, so building against this
+  # runs fine against the newer Qt that current OBS ships.
+  QT_VERSION: 6.5.3
+
+jobs:
+  build:
+    runs-on: windows-2022
+
+    # Needed so the tagged build can create a Release. Without this, repos
+    # whose default GITHUB_TOKEN is read-only fail at the publish step.
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Work out version string
+        id: ver
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $v = $env:GITHUB_REF -replace "^refs/tags/v", ""
+          } else {
+            $v = "0.0.0-dev+$($env:GITHUB_SHA.Substring(0,7))"
+          }
+          "version=$v" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          Write-Host "Version: $v"
+
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          host: windows
+          target: desktop
+          arch: win64_msvc2019_64
+          cache: true
+
+      - name: Fetch OBS headers
+        shell: pwsh
+        run: |
+          # Headers only - we never build OBS. Sparse + blobless keeps this
+          # to a few seconds instead of cloning the whole history.
+          git clone --depth 1 --branch "$env:OBS_VERSION" `
+            --filter=blob:none --sparse `
+            https://github.com/obsproject/obs-studio.git obs-source
+          cd obs-source
+          git sparse-checkout set libobs UI/obs-frontend-api
+          if (-not (Test-Path "libobs/obs-module.h")) {
+            throw "OBS headers missing: libobs/obs-module.h"
+          }
+          if (-not (Test-Path "UI/obs-frontend-api/obs-frontend-api.h")) {
+            throw "OBS headers missing: UI/obs-frontend-api/obs-frontend-api.h"
+          }
+
+      - name: Setup MSVC
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Generate OBS import libraries
+        shell: pwsh
+        run: |
+          .\tools\make-obs-sdk.ps1 `
+            -OutDir "$pwd\obs-sdk" `
+            -ObsVersion "$env:OBS_VERSION"
+
+      - name: Configure
+        shell: pwsh
+        run: |
+          cmake -B build -G "Visual Studio 17 2022" -A x64 `
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo `
+            -DOBS_SOURCE_DIR="$pwd/obs-source" `
+            -DOBS_SDK_DIR="$pwd/obs-sdk" `
+            -DPLUGIN_VERSION="${{ steps.ver.outputs.version }}" `
+            -DCMAKE_PREFIX_PATH="$env:QT_ROOT_DIR"
+
+      - name: Build
+        run: cmake --build build --config RelWithDebInfo
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $name = "obs-shoutout-manager"
+          $stage = "package/$name"
+
+          New-Item -ItemType Directory -Force -Path "$stage/bin/64bit" | Out-Null
+          New-Item -ItemType Directory -Force -Path "$stage/data"      | Out-Null
+
+          $dll = "build/RelWithDebInfo/$name.dll"
+          if (-not (Test-Path $dll)) { throw "Build output not found: $dll" }
+
+          Copy-Item $dll "$stage/bin/64bit/"
+          Copy-Item "data/*" "$stage/data/" -Recurse -Force
+          Copy-Item "installer/install.bat"   "package/"
+          Copy-Item "installer/uninstall.bat" "package/"
+          Copy-Item "README.md"               "package/"
+          Copy-Item "LICENSE"                 "package/"
+
+          $zip = "$name-${{ steps.ver.outputs.version }}-windows-x64.zip"
+          Compress-Archive -Path "package/*" -DestinationPath $zip -Force
+          "ZIP_NAME=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+          Write-Host "Packaged contents:"
+          Get-ChildItem -Recurse package | Select-Object FullName
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: obs-shoutout-manager-windows-x64
+          path: ${{ env.ZIP_NAME }}
+          if-no-files-found: error
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ env.ZIP_NAME }}
+          generate_release_notes: true
+          body: |
+            ## Install
+
+            1. Download the ZIP below and extract it anywhere
+            2. Close OBS
+            3. Run **install.bat**
+            4. Start OBS, then open **View -> Docks -> Shoutout Manager**
+
+            Requires OBS Studio 30.0.0 or newer on Windows 64-bit.
+
+            See the [README](https://github.com/${{ github.repository }}#readme)
+            for creating your Twitch application and connecting your account.

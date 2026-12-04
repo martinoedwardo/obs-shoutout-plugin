@@ -1,0 +1,42 @@
+; Import definitions for obs.dll (libobs)
+;
+; Used by make-obs-sdk.ps1 to generate obs.lib without needing OBS
+; installed or its source built. An import library only needs to name the
+; symbols; listing extras is harmless because the linker emits a thunk only
+; for symbols the plugin actually references.
+;
+; Required by this plugin:
+;   blog, bfree                  - logging and freeing OBS-allocated strings
+;   obs_module_get_config_path   - tokens.json / settings.json location
+;   obs_module_load_locale       - expanded by OBS_MODULE_USE_DEFAULT_LOCALE
+;   text_lookup_getstr           - expanded by OBS_MODULE_USE_DEFAULT_LOCALE
+;   text_lookup_destroy          - expanded by OBS_MODULE_USE_DEFAULT_LOCALE
+;
+; The rest are common libobs entry points, listed so small future changes do
+; not require regenerating this file.
+
+LIBRARY obs.dll
+EXPORTS
+    blog
+    blogva
+    bfree
+    bmalloc
+    bzalloc
+    brealloc
+    bstrdup
+    bstrdup_n
+    obs_get_version
+    obs_get_version_string
+    obs_module_get_config_path
+    obs_module_file
+    obs_module_config_path
+    obs_module_load_locale
+    obs_module_name
+    obs_module_description
+    obs_find_module
+    obs_get_module
+    text_lookup_create
+    text_lookup_destroy
+    text_lookup_getstr
+    os_get_config_path
+    os_mkdirs

@@ -1,0 +1,23 @@
+# Build output
+build_x64/
+build/
+package/
+*.zip
+
+# Generated OBS SDK (import libs + obsconfig.h)
+obs-sdk/
+
+# Visual Studio / VS Code
+.vs/
+.vscode/
+*.user
+*.suo
+
+# CMake
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+
+# Never commit real Twitch credentials
+settings.json
+tokens.json

@@ -1,0 +1,20 @@
+; Import definitions for obs-frontend-api.dll
+;
+; Used by make-obs-sdk.ps1 to generate obs-frontend-api.lib. See obs.def for
+; why listing extra symbols is safe.
+;
+; Required by this plugin:
+;   obs_frontend_add_dock_by_id  - registers the Shoutout Manager dock
+;                                  (added in OBS 30.0.0)
+
+LIBRARY obs-frontend-api.dll
+EXPORTS
+    obs_frontend_add_dock_by_id
+    obs_frontend_remove_dock
+    obs_frontend_get_main_window
+    obs_frontend_add_event_callback
+    obs_frontend_remove_event_callback
+    obs_frontend_get_user_config
+    obs_frontend_get_app_config
+    obs_frontend_get_profile_config
+    obs_frontend_streaming_active
