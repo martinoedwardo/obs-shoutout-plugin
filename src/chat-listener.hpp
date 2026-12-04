@@ -49,7 +49,7 @@ private:
 	bool isBroadcasterOrModerator(const QJsonObject &event) const;
 	void subscribe(const QString &sessionId);
 	void deleteExistingSubscriptions(const QString &sessionId);
-	void doSubscribe(const QString &sessionId);
+	void doSubscribe(const QString &sessionId, bool isRetry = false);
 	void scheduleReconnect();
 
 	TwitchAuth *m_auth;

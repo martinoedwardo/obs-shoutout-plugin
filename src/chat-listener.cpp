@@ -451,7 +451,7 @@ void ChatListener::deleteExistingSubscriptions(const QString &sessionId)
 	});
 }
 
-void ChatListener::doSubscribe(const QString &sessionId)
+void ChatListener::doSubscribe(const QString &sessionId, bool isRetry)
 {
 	QJsonObject condition;
 	condition["broadcaster_user_id"] = m_auth->broadcasterId();
@@ -490,6 +490,28 @@ void ChatListener::doSubscribe(const QString &sessionId)
 		     "ChatListener: subscription response HTTP %d: %s",
 		     status,
 		     respBody.isEmpty() ? "(empty)" : respBody.constData());
+
+		// 401 = the access token expired. Refresh it and retry once.
+		// Without this, Twitch closes the unsubscribed connection after
+		// 10 seconds and every reconnect fails the same way, forever.
+		if (status == 401 && !isRetry) {
+			plog(LOG_WARNING,
+			     "ChatListener: subscription got 401 -- refreshing "
+			     "token and retrying");
+			m_auth->refreshToken([this, sessionId](bool ok) {
+				if (!ok) {
+					emit error("Twitch login expired -- click "
+					           "Disconnect, then Connect Twitch "
+					           "Account");
+					return;
+				}
+				// Only retry if this is still the live session; if we
+				// reconnected meanwhile, that session subscribes itself.
+				if (sessionId == m_sessionId)
+					doSubscribe(sessionId, true);
+			});
+			return;
+		}
 
 		if (status == 202) {
 			m_reconnectAttempts = 0;

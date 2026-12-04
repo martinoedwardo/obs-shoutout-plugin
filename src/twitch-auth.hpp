@@ -6,6 +6,8 @@
 #include <QNetworkAccessManager>
 #include <QJsonObject>
 #include <functional>
+#include <QList>
+#include <QTimer>
 
 // ---------------------------------------------------------------------------
 // TwitchAuth
@@ -77,6 +79,13 @@ private:
 	void openBrowser(const QString &url);
 	void exchangeCode(const QString &code);
 	void fetchUserInfo();
+	// GET id.twitch.tv/oauth2/validate. Twitch requires apps to do this at
+	// startup and hourly; the reply also tells us when the token expires.
+	void validateToken();
+	// Refresh a few minutes before the token expires
+	void scheduleRefresh(int expiresInSecs);
+	// Deliver a refresh result to everyone waiting on it
+	void finishRefresh(bool ok);
 	void saveTokens();
 	void deleteTokens();
 	QString tokenFilePath() const;
@@ -98,5 +107,10 @@ private:
 	QString m_broadcasterId;
 	QString m_broadcasterLogin;
 
-	std::function<void(bool)> m_refreshCallback;
+	// Everyone waiting on the in-flight refresh. Several parts of the plugin
+	// can hit an expired token at once; they share one refresh request.
+	QList<std::function<void(bool)>> m_refreshCallbacks;
+	bool    m_refreshInFlight = false;
+	QTimer *m_refreshTimer;   // single-shot, fires shortly before expiry
+	QTimer *m_validateTimer;  // hourly validation required by Twitch
 };

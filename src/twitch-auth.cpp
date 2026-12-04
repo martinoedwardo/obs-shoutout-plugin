@@ -45,10 +45,21 @@ TwitchAuth::TwitchAuth(QObject *parent)
 	: QObject(parent)
 	, m_nam(new QNetworkAccessManager(this))
 	, m_server(new QTcpServer(this))
+	, m_refreshTimer(new QTimer(this))
+	, m_validateTimer(new QTimer(this))
 {
-
 	connect(m_server, &QTcpServer::newConnection,
 	        this, &TwitchAuth::onCallbackConnection);
+
+	m_refreshTimer->setSingleShot(true);
+	connect(m_refreshTimer, &QTimer::timeout, this, [this]() {
+		plog(LOG_INFO, "Access token expires soon -- refreshing early");
+		refreshToken(nullptr);
+	});
+
+	m_validateTimer->setInterval(60 * 60 * 1000); // hourly
+	connect(m_validateTimer, &QTimer::timeout,
+	        this, &TwitchAuth::validateToken);
 }
 
 TwitchAuth::~TwitchAuth()
@@ -133,6 +144,8 @@ void TwitchAuth::saveTokens()
 
 void TwitchAuth::deleteTokens()
 {
+	m_refreshTimer->stop();
+	m_validateTimer->stop();
 	QFile::remove(tokenFilePath());
 	m_accessToken      = "";
 	m_refreshToken     = "";
@@ -450,6 +463,7 @@ void TwitchAuth::onTokenExchangeReply()
 	QJsonObject obj = QJsonDocument::fromJson(body).object();
 	m_accessToken  = obj["access_token"].toString();
 	m_refreshToken = obj["refresh_token"].toString();
+	scheduleRefresh(obj["expires_in"].toInt());
 
 	if (m_accessToken.isEmpty()) {
 		plog(LOG_ERROR, "Token exchange succeeded but no access_token "
@@ -530,6 +544,13 @@ void TwitchAuth::onUserInfoReply()
 	     m_broadcasterId.toUtf8().constData());
 
 	saveTokens();
+
+	// Twitch requires validation at startup and hourly. This also learns
+	// the expiry of a token loaded from disk, so the early refresh is
+	// scheduled even when this session never refreshed it itself.
+	validateToken();
+	m_validateTimer->start();
+
 	emit authSuccess(m_broadcasterLogin, m_broadcasterId);
 }
 
@@ -545,8 +566,14 @@ void TwitchAuth::refreshToken(std::function<void(bool)> callback)
 		return;
 	}
 
+	m_refreshCallbacks.append(callback);
+	if (m_refreshInFlight) {
+		plog(LOG_INFO, "Token refresh already in progress -- waiting for it");
+		return;
+	}
+	m_refreshInFlight = true;
+
 	plog(LOG_INFO, "Refreshing access token...");
-	m_refreshCallback = callback;
 
 	QByteArray body;
 	body += "client_id="     + QUrl::toPercentEncoding(m_clientId);
@@ -574,8 +601,6 @@ void TwitchAuth::onRefreshReply()
 
 	plog(LOG_INFO, "Token refresh response: HTTP %d", statusCode);
 
-	auto cb = m_refreshCallback;
-	m_refreshCallback = nullptr;
 
 	if (statusCode != 200) {
 		plog(LOG_ERROR,
@@ -583,25 +608,93 @@ void TwitchAuth::onRefreshReply()
 		     "user will need to re-authenticate",
 		     statusCode, body.constData());
 		emit tokenRefreshFailed();
-		if (cb) cb(false);
+		finishRefresh(false);
 		return;
 	}
 
 	QJsonObject obj = QJsonDocument::fromJson(body).object();
 	m_accessToken  = obj["access_token"].toString();
 	m_refreshToken = obj["refresh_token"].toString();
+	scheduleRefresh(obj["expires_in"].toInt());
 
 	if (m_accessToken.isEmpty()) {
 		plog(LOG_ERROR,
 		     "Token refresh response missing access_token: %s",
 		     body.constData());
 		emit tokenRefreshFailed();
-		if (cb) cb(false);
+		finishRefresh(false);
 		return;
 	}
 
 	plog(LOG_INFO, "Token refreshed successfully");
 	saveTokens();
 	emit tokenRefreshed();
-	if (cb) cb(true);
+	finishRefresh(true);
+}
+
+// ---------------------------------------------------------------------------
+// Refresh bookkeeping
+// ---------------------------------------------------------------------------
+void TwitchAuth::finishRefresh(bool ok)
+{
+	// Copy first: a callback may start another refresh, which must not see
+	// (or clear) this batch of waiters.
+	const auto callbacks = m_refreshCallbacks;
+	m_refreshCallbacks.clear();
+	m_refreshInFlight = false;
+
+	for (const auto &cb : callbacks)
+		if (cb)
+			cb(ok);
+}
+
+void TwitchAuth::scheduleRefresh(int expiresInSecs)
+{
+	if (expiresInSecs <= 0)
+		return;
+
+	// Refresh 5 minutes early, but never sooner than 60s from now
+	const int delaySecs = qMax(60, expiresInSecs - 300);
+	m_refreshTimer->start(delaySecs * 1000);
+	plog(LOG_INFO, "Access token valid for %d min -- will refresh in %d min",
+	     expiresInSecs / 60, delaySecs / 60);
+}
+
+// ---------------------------------------------------------------------------
+// Token validation (https://dev.twitch.tv/docs/authentication/validate-tokens/)
+// ---------------------------------------------------------------------------
+void TwitchAuth::validateToken()
+{
+	if (m_accessToken.isEmpty())
+		return;
+
+	QNetworkRequest req(QUrl("https://id.twitch.tv/oauth2/validate"));
+	req.setRawHeader("Authorization",
+	                 ("OAuth " + m_accessToken).toUtf8());
+
+	QNetworkReply *reply = m_nam->get(req);
+	connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+		reply->deleteLater();
+
+		const int status = reply->attribute(
+			QNetworkRequest::HttpStatusCodeAttribute).toInt();
+		const QByteArray body = reply->readAll();
+
+		if (status == 200) {
+			const int expiresIn = QJsonDocument::fromJson(body)
+				.object()["expires_in"].toInt();
+			plog(LOG_INFO, "Token validated with Twitch");
+			scheduleRefresh(expiresIn);
+		} else if (status == 401) {
+			plog(LOG_WARNING,
+			     "Token validation says the token is no longer "
+			     "valid -- refreshing");
+			refreshToken(nullptr);
+		} else {
+			// Network trouble etc. Not fatal: the next hourly check,
+			// or any API call that gets a 401, will recover.
+			plog(LOG_WARNING, "Token validation failed -- HTTP %d",
+			     status);
+		}
+	});
 }
