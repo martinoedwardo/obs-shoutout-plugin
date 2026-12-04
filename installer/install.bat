@@ -47,7 +47,7 @@ echo  Installed successfully.
 echo.
 echo  Next steps:
 echo    1. Start OBS
-echo    2. Go to  View -^> Docks -^> Shoutout Manager
+echo    2. In the top menu bar, open  Docks -^> Shoutout Manager
 echo    3. Paste your Twitch Client ID and Client Secret
 echo    4. Click "Connect Twitch Account"
 echo.

@@ -159,7 +159,7 @@ echo  %PLUGIN_DATA%
 echo.
 echo  OBS scans this location automatically - updates will NOT remove it.
 echo.
-echo  Restart OBS, then go to View - Docks - Shoutout Manager
+echo  Restart OBS, then open Docks - Shoutout Manager in the top menu bar
 echo ============================================================
 pause
 exit /b 0

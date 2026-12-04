@@ -135,7 +135,7 @@ copy build_x64\RelWithDebInfo\obs-shoutout-manager.dll
 ## Step 5: Use the Plugin
 
 1. Start OBS
-2. Go to **View → Docks → Shoutout Manager**
+2. Go to **Docks → Shoutout Manager** (top menu bar)
 3. Enter your **Client ID** and **Client Secret**
 4. Click **Connect Twitch Account**
 5. Your browser opens — log in with your Twitch account and click **Authorize**
