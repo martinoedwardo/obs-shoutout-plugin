@@ -228,6 +228,7 @@ void ShoutoutDock::saveCredentials()
 
 	QFile f(path);
 	if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		f.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
 		f.write(QJsonDocument(obj).toJson());
 		plog(LOG_INFO, "Credentials saved to %s",
 		     path.toUtf8().constData());

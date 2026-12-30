@@ -224,6 +224,9 @@ telemetry and no server in the middle.
 Most people do not need this — use the release ZIP. If you want to build it
 yourself, see **[BUILDING.md](BUILDING.md)**.
 
+There is no macOS download yet, but it can be built from source:
+see [Building on macOS](BUILDING.md#building-on-macos).
+
 Every push and tag is built automatically by
 [GitHub Actions](../../actions), so release binaries always match the source.
 

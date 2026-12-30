@@ -4,6 +4,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFileInfo>
 #include <QSslSocket>
 #include <QStringList>
 
@@ -37,6 +38,15 @@ static void ensureTlsBackend(void)
 	           << QDir::cleanPath(appDir + "/../../obs-plugins/32bit")
 	           << appDir;
 
+#ifdef __APPLE__
+	// OBS for macOS ships no Qt TLS backend at all, so our bundle carries
+	// one in Contents/PlugIns/tls. The binary is in Contents/MacOS.
+	const QString binary = QString::fromUtf8(
+		obs_get_module_binary_path(obs_current_module()));
+	candidates << QDir::cleanPath(QFileInfo(binary).absolutePath() +
+	                              "/../PlugIns");
+#endif
+
 	const QStringList existing = QCoreApplication::libraryPaths();
 
 	for (const QString &dir : candidates) {
@@ -57,7 +67,8 @@ static void ensureTlsBackend(void)
 	} else {
 		plog(LOG_ERROR,
 		     "No Qt TLS backend found -- HTTPS requests to Twitch "
-		     "will fail. Expected qschannelbackend.dll in a 'tls' "
+		     "will fail. Expected a backend (qschannelbackend.dll, or "
+		     "libqsecuretransportbackend.dylib on macOS) in a 'tls' "
 		     "folder under one of Qt's library paths.");
 		for (const QString &p : QCoreApplication::libraryPaths())
 			plog(LOG_ERROR, "  searched: %s",

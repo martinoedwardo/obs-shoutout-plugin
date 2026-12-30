@@ -133,6 +133,7 @@ void TwitchAuth::saveTokens()
 	QDir().mkpath(QFileInfo(path).absolutePath());
 	QFile f(path);
 	if (f.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+		f.setPermissions(QFile::ReadOwner | QFile::WriteOwner);
 		f.write(QJsonDocument(obj).toJson());
 		plog(LOG_INFO, "Tokens saved to %s",
 		     path.toUtf8().constData());
@@ -260,8 +261,7 @@ void TwitchAuth::startAuthFlow()
 	QUrl url("https://id.twitch.tv/oauth2/authorize");
 	url.setQuery(q);
 
-	plog(LOG_INFO, "Opening browser for Twitch auth: %s",
-	     url.toString().toUtf8().constData());
+	plog(LOG_INFO, "Opening browser for Twitch auth");
 
 	openBrowser(url.toString());
 }
@@ -293,10 +293,8 @@ void TwitchAuth::onCallbackConnection()
 
 	// Parse first line: GET /callback?code=...&state=... HTTP/1.1
 	QString firstLine = request.split('\n').value(0).trimmed();
-	plog(LOG_INFO, "Raw callback first line: %s",
-	     firstLine.toUtf8().constData());
-	plog(LOG_DEBUG, "Callback received: %s",
-	     firstLine.toUtf8().constData());
+	// Never log this line: it carries the OAuth code and state
+	plog(LOG_INFO, "Auth callback received");
 
 	QString responseHtml;
 
@@ -307,12 +305,6 @@ void TwitchAuth::onCallbackConnection()
 		// Parse query params from the captured query string
 		QUrl tempUrl("http://localhost/?" + match.captured(1));
 		QUrlQuery params(tempUrl.query());
-		plog(LOG_INFO, "Callback query string: %s",
-		     match.captured(1).toUtf8().constData());
-		plog(LOG_INFO, "Parsed code: %s",
-		     params.queryItemValue("code").toUtf8().constData());
-		plog(LOG_INFO, "Parsed state: %s",
-		     params.queryItemValue("state").toUtf8().constData());
 
 		QString error = params.queryItemValue("error");
 		if (!error.isEmpty()) {
@@ -336,10 +328,7 @@ void TwitchAuth::onCallbackConnection()
 
 			if (state != m_state) {
 				plog(LOG_ERROR,
-				     "State mismatch! Expected %s got %s -- "
-				     "possible CSRF",
-				     m_state.toUtf8().constData(),
-				     state.toUtf8().constData());
+				     "State mismatch -- possible CSRF");
 				responseHtml =
 					"<html><body style='font-family:sans-serif;"
 					"text-align:center;padding:60px'>"
@@ -402,13 +391,12 @@ void TwitchAuth::exchangeCode(const QString &code)
 	body += "&redirect_uri="  + QUrl::toPercentEncoding(REDIRECT_URI);
 	body += "&code_verifier=" + QUrl::toPercentEncoding(m_codeVerifier);
 
-	plog(LOG_INFO, "Token exchange body: %s", body.constData());
-
 	QNetworkRequest req(QUrl("https://id.twitch.tv/oauth2/token"));
 	req.setHeader(QNetworkRequest::ContentTypeHeader,
 	              "application/x-www-form-urlencoded");
 
-	// Log any SSL errors rather than silently failing
+	// Log any SSL errors. They stay fatal: this request carries the client
+	// secret, so it must never go to a host we cannot verify.
 	QNetworkReply *reply = m_nam->post(req, body);
 
 	connect(reply, QOverload<QNetworkReply::NetworkError>::of(&QNetworkReply::errorOccurred),
@@ -419,12 +407,10 @@ void TwitchAuth::exchangeCode(const QString &code)
 	});
 
 	connect(reply, &QNetworkReply::sslErrors,
-	        this, [reply](const QList<QSslError> &errors) {
+	        this, [](const QList<QSslError> &errors) {
 		for (const QSslError &e : errors)
 			plog(LOG_ERROR, "Token exchange SSL error: %s",
 			     e.errorString().toUtf8().constData());
-		// Ignore SSL errors temporarily to diagnose if that is the issue
-		reply->ignoreSslErrors();
 	});
 
 	connect(reply, &QNetworkReply::finished,
@@ -448,9 +434,8 @@ void TwitchAuth::onTokenExchangeReply()
 		     reply->errorString().toUtf8().constData());
 	}
 
-	plog(LOG_INFO, "Token exchange response: HTTP %d body: %s",
-	     statusCode,
-	     body.isEmpty() ? "(empty)" : body.constData());
+	// The success body contains the tokens, so only log the status
+	plog(LOG_INFO, "Token exchange response: HTTP %d", statusCode);
 
 	if (statusCode != 200) {
 		plog(LOG_ERROR,
@@ -467,7 +452,7 @@ void TwitchAuth::onTokenExchangeReply()
 
 	if (m_accessToken.isEmpty()) {
 		plog(LOG_ERROR, "Token exchange succeeded but no access_token "
-		     "in response: %s", body.constData());
+		     "in response");
 		emit authFailed("No access_token in response");
 		return;
 	}
@@ -619,8 +604,7 @@ void TwitchAuth::onRefreshReply()
 
 	if (m_accessToken.isEmpty()) {
 		plog(LOG_ERROR,
-		     "Token refresh response missing access_token: %s",
-		     body.constData());
+		     "Token refresh response missing access_token");
 		emit tokenRefreshFailed();
 		finishRefresh(false);
 		return;

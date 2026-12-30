@@ -192,6 +192,52 @@ obs-shoutout-plugin/
 
 ---
 
+## Building on macOS
+
+Tested on Apple Silicon with OBS 32. You need OBS in `/Applications`, the Xcode
+command line tools (`xcode-select --install`), CMake and Ninja
+(`brew install cmake ninja`).
+
+1. Download and extract the **OBS source** for the version of OBS you run, from
+   the [OBS releases page](https://github.com/obsproject/obs-studio/releases).
+   Only the headers are used; OBS itself is not built.
+2. Open `buildspec.json` in that source and note the `prebuilt` and `qt6`
+   versions. Download the matching `macos-deps-<version>-universal.tar.xz` and
+   `macos-deps-qt6-<version>-universal.tar.xz` from the
+   [obs-deps releases page](https://github.com/obsproject/obs-deps/releases)
+   and extract each into its own folder.
+3. Build:
+
+   ```bash
+   cmake -B build -G Ninja \
+     -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+     -DOBS_SOURCE_DIR=/path/to/obs-studio \
+     -DOBS_DEPS_DIR=/path/to/macos-deps \
+     -DCMAKE_PREFIX_PATH=/path/to/macos-deps-qt6
+   cmake --build build
+   ```
+
+4. Quit OBS and install:
+
+   ```bash
+   ditto build/obs-shoutout-manager.plugin \
+     ~/Library/Application\ Support/obs-studio/plugins/obs-shoutout-manager.plugin
+   ```
+
+Settings and tokens are saved in
+`~/Library/Application Support/obs-studio/plugin_config/obs-shoutout-manager/`.
+
+**Why Qt has to match:** OBS for macOS ships no Qt TLS backend, so the build
+copies `libqsecuretransportbackend.dylib` into the plugin bundle. That file uses
+Qt's private API, so take it from the same Qt 6.x release OBS runs (the `Qt
+Version` line in the OBS log). Pass `-DQT_TLS_PLUGIN=/path/to/the.dylib` to use
+one from a different Qt install.
+
+The build is signed ad hoc, which is fine on the Mac that built it. Sharing it
+as a download would need Developer ID signing and notarization.
+
+---
+
 ## Keeping the plugin working across OBS upgrades
 
 You only need to build this **once**, against the oldest OBS version you want to
